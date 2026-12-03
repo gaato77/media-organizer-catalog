@@ -1,8 +1,8 @@
 {
-  "full_sha256": "e6256986a116bba97f49e65ee710c9f9d26f0dfefd8d75d783e6691c2c33ba69",
+  "full_sha256": "91e114a083fea85d1b7f5debc8f6621018816a6bd13032ed6c7129ff07e6027e",
   "manifest_asset": "manifest.json",
-  "published_at": "2026-12-01T23:49:07Z",
-  "release_tag": "current-2026-2026.12.01-run-46773261767-1",
-  "version": "2026.12.01",
+  "published_at": "2026-12-03T04:58:27Z",
+  "release_tag": "current-2026-2026.12.03-run-47039093810-1",
+  "version": "2026.12.03",
   "year": 2026
 }
