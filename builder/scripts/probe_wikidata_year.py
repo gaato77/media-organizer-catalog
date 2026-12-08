@@ -45,6 +45,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Month number to rebuild; repeat for more than one month",
     )
     parser.add_argument("--limit", type=int, default=5000)
+    parser.add_argument(
+        "--transient-retry-delay",
+        type=int,
+        default=0,
+        help="Delay in seconds before retrying a month once after a transient HTTP failure",
+    )
     return parser
 
 
@@ -66,6 +72,7 @@ def main() -> int:
         limit=arguments.limit,
         through=arguments.through,
         refresh_months=refresh_months,
+        transient_retry_delay=arguments.transient_retry_delay,
     )
     print(json.dumps(summary, ensure_ascii=False, sort_keys=True))
     return 0

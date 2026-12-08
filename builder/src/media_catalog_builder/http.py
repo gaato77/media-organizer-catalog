@@ -8,6 +8,21 @@ import requests
 
 _RETRYABLE_STATUS_CODES = frozenset({429, 500, 502, 503, 504})
 _MAX_BACKOFF_SECONDS = 60.0
+_TRANSIENT_TRANSPORT_ERRORS = (
+    requests.ConnectionError,
+    requests.Timeout,
+    requests.exceptions.ChunkedEncodingError,
+)
+
+
+def is_transient_http_error(error: requests.RequestException) -> bool:
+    if isinstance(error, _TRANSIENT_TRANSPORT_ERRORS):
+        return True
+    return (
+        isinstance(error, requests.HTTPError)
+        and error.response is not None
+        and error.response.status_code in _RETRYABLE_STATUS_CODES
+    )
 
 
 class ResponseLike(Protocol):
@@ -129,7 +144,7 @@ class RetryingHttpClient:
                 if not isinstance(payload, dict):
                     raise ValueError("HTTP response must contain a JSON object")
                 return cast(dict[str, Any], payload)
-            except (requests.ConnectionError, requests.Timeout):
+            except _TRANSIENT_TRANSPORT_ERRORS:
                 if attempt + 1 == self._request_retries:
                     raise
                 self._sleep(self._retry_delay(response, attempt))

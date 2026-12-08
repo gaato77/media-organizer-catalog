@@ -177,6 +177,7 @@ jobs:
             --year "${YEAR}"
             --through "${THROUGH}"
             --limit 50000
+            --transient-retry-delay 120
           )
           IFS=',' read -ra months <<< "${REFRESH_MONTHS}"
           for month in "${months[@]}"; do
@@ -185,7 +186,7 @@ jobs:
             fi
           done
           python builder/scripts/probe_wikidata_year.py "${arguments[@]}" \
-            | tee current-year-probe.log
+            2>&1 | tee current-year-probe.log
 
       - name: Save current-year month cache
         if: always()
