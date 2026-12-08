@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import requests
 
 from media_catalog_builder.model import MediaType, SourceRecord
 from media_catalog_builder.year_probe import month_intervals, run_year_probe
@@ -70,6 +71,50 @@ class FakeYearSource:
         payload = {"results": {"bindings": bindings}}
         cache_path.write_text(json.dumps(payload), encoding="utf-8")
         return _records(payload, media_type, start.year)
+
+
+@pytest.mark.parametrize("status", [504, 403])
+def test_refresh_retries_only_transient_failures_without_discarding_progress(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, status: int
+) -> None:
+    source = FakeYearSource()
+    original_fetch = source.fetch_interval
+    sleeps: list[float] = []
+    failed = False
+
+    def fetch(media_type, start, end, cache_path, *, limit):
+        nonlocal failed
+        if media_type is MediaType.SERIES and not failed:
+            failed = True
+            response = requests.Response()
+            response.status_code = status
+            raise requests.HTTPError(response=response)
+        return original_fetch(media_type, start, end, cache_path, limit=limit)
+
+    monkeypatch.setattr(source, "fetch_interval", fetch)
+    monkeypatch.setattr("time.sleep", sleeps.append)
+
+    def probe():
+        return run_year_probe(
+            source,
+            tmp_path,
+            2026,
+            limit=100,
+            through=datetime(2026, 1, 2, tzinfo=UTC),
+            refresh_months=frozenset({1}),
+            transient_retry_delay=120,
+        )
+
+    if status == 403:
+        with pytest.raises(requests.HTTPError):
+            probe()
+        assert sleeps == []
+        assert not (tmp_path / "summary.json").exists()
+    else:
+        probe()
+        assert sleeps == [120]
+        assert source.downloads == 2
+        assert (tmp_path / "summary.json").is_file()
 
 
 class SaturatedSource:

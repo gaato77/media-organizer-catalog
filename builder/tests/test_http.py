@@ -69,6 +69,26 @@ def test_http_retries_503_then_returns_json():
     assert sleeps == [1.0]
 
 
+def test_post_json_retries_truncated_response(monkeypatch: pytest.MonkeyPatch) -> None:
+    sleeps: list[float] = []
+    session = FakeSession([FakeResponse(200, {"ok": True})])
+    real_post = session.post
+    attempts = 0
+
+    def interrupted_post(url: str, **kwargs: Any) -> FakeResponse:
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise requests.exceptions.ChunkedEncodingError("Response ended prematurely")
+        return real_post(url, **kwargs)
+
+    monkeypatch.setattr(session, "post", interrupted_post)
+
+    assert make_client(session, sleeps).post_json("https://example.test", {}) == {"ok": True}
+    assert attempts == 2
+    assert sleeps == [1.0]
+
+
 def test_http_retries_500_then_returns_json():
     sleeps: list[float] = []
     session = FakeSession([FakeResponse(500), FakeResponse(500), FakeResponse(200, {"ok": True})])

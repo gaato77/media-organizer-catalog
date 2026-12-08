@@ -2,11 +2,16 @@ from __future__ import annotations
 
 import json
 import shutil
+import sys
+import time
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import cast
 
+import requests
+
+from media_catalog_builder.http import is_transient_http_error
 from media_catalog_builder.model import MediaType
 from media_catalog_builder.probe import IntervalSource, run_probe
 
@@ -206,6 +211,7 @@ def run_year_probe(
     limit: int,
     through: datetime | None = None,
     refresh_months: frozenset[int] | None = None,
+    transient_retry_delay: int = 0,
 ) -> dict[str, object]:
     if not 1 <= limit <= 50000:
         raise ValueError("limit must be between 1 and 50000")
@@ -236,7 +242,19 @@ def run_year_probe(
         month_dir = output_dir / "months" / month_name
         if start.month in selected_refresh_months:
             shutil.rmtree(month_dir, ignore_errors=True)
-        month_summary = run_probe(source, month_dir, start, end, limit=limit)
+        try:
+            month_summary = run_probe(source, month_dir, start, end, limit=limit)
+        except requests.RequestException as error:
+            if transient_retry_delay <= 0 or not is_transient_http_error(error):
+                raise
+            print(
+                f"{month_name}: {error}. Retrying in {transient_retry_delay}s "
+                "using the partial month cache.",
+                file=sys.stderr,
+                flush=True,
+            )
+            time.sleep(transient_retry_delay)
+            month_summary = run_probe(source, month_dir, start, end, limit=limit)
         results = month_summary.get("results")
         if not isinstance(results, list):
             raise ValueError(f"monthly probe summary is invalid: {month_name}")
